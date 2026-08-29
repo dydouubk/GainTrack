@@ -1,0 +1,409 @@
+index.html
+
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GainTrack • Prise de Masse</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root { --bg:#111; --card:#1e1e1e; --accent:#4ade80; }
+body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#111; color:#eee; }
+.tab-content { display:none; padding:16px; padding-bottom:80px; }
+.tab-content.active { display:block; }
+.bottom-nav { position:fixed; bottom:0; left:0; right:0; background:#1e1e1e; display:flex; justify-content:space-around; padding:8px 0; border-top:1px solid #333; }
+.bottom-nav button { background:none; border:none; color:#888; font-size:12px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+.bottom-nav button.active { color:#4ade80; }
+.card { background:#1e1e1e; border-radius:12px; padding:16px; margin-bottom:16px; }
+h2 { margin:0 0 12px 0; font-size:1.1rem; }
+input, button { background:#222; color:#eee; border:1px solid #333; border-radius:8px; padding:8px 12px; }
+button { cursor:pointer; }
+button.primary { background:#4ade80; color:#111; border:none; font-weight:600; }
+.exercice { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+.exercice input[type="checkbox"] { width:20px; height:20px; accent-color:#4ade80; }
+input.poids { width:70px; margin-left:auto; }
+.notification-btn { background:#333; color:#4ade80; }
+.checklist label { display:block; margin:6px 0; }
+</style>
+</head>
+<body>
+
+<!-- ==================== AUJOURD'HUI ==================== -->
+<div id="tab-aujourdhui" class="tab-content active">
+  <h2>Tableau du jour</h2>
+  <div id="planning"></div>
+  
+  <button onclick="demanderNotifications()" class="primary" style="width:100%;margin-top:16px">Activer les notifications</button>
+</div>
+
+<!-- ==================== SALLE ==================== -->
+<div id="tab-salle" class="tab-content">
+  <h2>Programme du jour</h2>
+  <div id="programme-salle"></div>
+</div>
+
+<!-- ==================== REPAS ==================== -->
+<div id="tab-repas" class="tab-content">
+  <h2>Repas du jour</h2>
+  <div id="repas-container"></div>
+  
+  <div id="batch-cooking" style="display:none">
+    <h2>Batch Cooking (Dimanche)</h2>
+    <div class="checklist" id="batch-list"></div>
+  </div>
+</div>
+
+<!-- ==================== COURSES ==================== -->
+<div id="tab-courses" class="tab-content">
+  <h2>Liste de courses</h2>
+  <div id="liste-courses"></div>
+  <button onclick="resetCourses()" style="margin-top:16px">Réinitialiser la liste</button>
+</div>
+
+<!-- ==================== SUIVI ==================== -->
+<div id="tab-suivi" class="tab-content">
+  <h2>Suivi du poids</h2>
+  <div class="card">
+    <input type="number" id="poids-input" step="0.1" placeholder="Poids (kg)">
+    <button onclick="ajouterPoids()" class="primary">Enregistrer</button>
+  </div>
+  <canvas id="poids-chart" width="300" height="200"></canvas>
+  
+  <h2 style="margin-top:24px">Sommeil</h2>
+  <div class="card">
+    <input type="time" id="heure-coucher">
+    <button onclick="enregistrerSommeil()" class="primary">Enregistrer</button>
+    <div id="sommeil-indicateur" style="margin-top:12px;font-weight:600"></div>
+  </div>
+</div>
+
+<!-- ==================== NAVIGATION ==================== -->
+<div class="bottom-nav">
+  <button onclick="showTab('aujourdhui')">Aujourd'hui</button>
+  <button onclick="showTab('salle')">Salle</button>
+  <button onclick="showTab('repas')">Repas</button>
+  <button onclick="showTab('courses')">Courses</button>
+  <button onclick="showTab('suivi')">Suivi</button>
+</div>
+
+<script>
+// ==================== DONNÉES ====================
+const jours = ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+const programme = {
+  lundi: [
+    {nom:"Chest press (machine)", series:"3×8-12"},
+    {nom:"Tirage vertical", series:"3×8-12"},
+    {nom:"Rowing assis", series:"3×8-12"},
+    {nom:"Développé épaules (machine)", series:"2×10-12"},
+    {nom:"Élévations latérales", series:"2×12-20"},
+    {nom:"Curl biceps", series:"2×10-15"},
+    {nom:"Triceps à la poulie", series:"2×10-15"}
+  ],
+  mardi: [
+    {nom:"Presse à cuisses", series:"3×8-12"},
+    {nom:"Leg curl", series:"3×10-15"},
+    {nom:"Leg extension", series:"2×10-15"},
+    {nom:"Soulevé de terre roumain (haltères)", series:"3×8-12"},
+    {nom:"Mollets", series:"3×12-20"},
+    {nom:"Gainage", series:"3×30-45s"}
+  ],
+  jeudi: [
+    {nom:"Développé incliné (haltères)", series:"3×8-12"},
+    {nom:"Tirage horizontal", series:"3×8-12"},
+    {nom:"Tirage vertical prise neutre", series:"3×8-12"},
+    {nom:"Pec deck", series:"2×12-15"},
+    {nom:"Élévations latérales", series:"2×12-20"},
+    {nom:"Curl biceps", series:"2×10-15"},
+    {nom:"Triceps poulie", series:"2×10-15"}
+  ],
+  vendredi: [
+    {nom:"Hack squat ou presse", series:"3×8-12"},
+    {nom:"Fentes (haltères)", series:"3×8-12/leg"},
+    {nom:"Leg curl", series:"3×10-15"},
+    {nom:"Hip thrust", series:"3×8-12"},
+    {nom:"Mollets", series:"3×12-20"},
+    {nom:"Crunch à la machine", series:"3×12-20"}
+  ]
+};
+
+const repas = {
+  "4h30": {titre:"Petit-déjeuner (~700 kcal)", items:["3 œufs","2 tranches pain complet + beurre de cacahuète","1 banane","200 ml lait entier ou skyr"]},
+  "13h30": {titre:"Repas du midi (~800 kcal)", items:["180 g poulet/poisson/viande maigre","250 g riz ou pâtes cuits","1 portion légumes","1 c. à soupe huile d'olive","1 yaourt nature"]},
+  "16h00": {titre:"Collation post-entraînement (~400 kcal)", items:["Shaker lait + flocons d'avoine + banane + beurre de cacahuète","1 poignée noix/amandes"]},
+  "20h00": {titre:"Dîner (~700 kcal)", items:["150 g poisson ou volaille","200 g pommes de terre ou patates douces","Légumes variés","2 c. à soupe huile d'olive","2 tranches pain"]}
+};
+
+const listeCourses = {
+  "Protéines": ["Œufs (18)", "Poulet (1 kg)", "Poisson (500 g)", "Viande maigre (500 g)", "Skyr/yaourt nature (10)"],
+  "Féculents": ["Riz", "Pâtes", "Pommes de terre", "Patates douces", "Flocons d'avoine"],
+  "Matières grasses": ["Beurre de cacahuète", "Huile d'olive", "Noix/amandes"],
+  "Légumes": ["Légumes frais ou surgelés"],
+  "Épicerie": ["Pain complet", "Bananes"]
+};
+
+// ==================== FONCTIONS GÉNÉRALES ====================
+function showTab(tab) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+}
+
+function saveData(key, data) {
+  localStorage.setItem(key, JSON.stringify(data));
+}
+
+function loadData(key, def = {}) {
+  return JSON.parse(localStorage.getItem(key)) || def;
+}
+
+// ==================== PLANNING JOURNALIER ====================
+function chargerPlanning() {
+  const container = document.getElementById('planning');
+  container.innerHTML = '';
+  const now = new Date();
+  const heure = now.getHours() * 100 + now.getMinutes();
+  
+  const horaires = [
+    {heure:430, label:"4h30 - Réveil + petit-déjeuner"},
+    {heure:515, label:"5h15 - Départ travail"},
+    {heure:1330, label:"13h30 - Repas du midi"},
+    {heure:1430, label:"14h30 - Départ salle"},
+    {heure:1600, label:"16h00 - Collation post-entraînement"},
+    {heure:2000, label:"20h00 - Dîner"},
+    {heure:2045, label:"20h45 - Extinction écrans"},
+    {heure:2100, label:"21h00 - Coucher"}
+  ];
+  
+  const checks = loadData('checks', {});
+  horaires.forEach(h => {
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `
+      <label style="display:flex;align-items:center;gap:12px">
+        <input type="checkbox" ${checks[h.heure] ? 'checked' : ''} onchange="toggleCheck(${h.heure}, this)">
+        <span>${h.label}</span>
+      </label>
+    `;
+    container.appendChild(div);
+  });
+}
+
+function toggleCheck(heure, checkbox) {
+  const checks = loadData('checks', {});
+  checks[heure] = checkbox.checked;
+  saveData('checks', checks);
+}
+
+// ==================== NOTIFICATIONS ====================
+function demanderNotifications() {
+  Notification.requestPermission().then(perm => {
+    if (perm === 'granted') {
+      alert('Notifications activées !');
+      localStorage.setItem('notif', 'true');
+    }
+  });
+}
+
+function envoyerNotification(titre, message) {
+  if (Notification.permission === 'granted') {
+    new Notification(titre, { body: message, icon: 'https://via.placeholder.com/64' });
+  }
+}
+
+// ==================== PROGRAMME SALLE ====================
+function chargerProgramme() {
+  const container = document.getElementById('programme-salle');
+  container.innerHTML = '';
+  const jour = jours[new Date().getDay()];
+  
+  if (jour === 'mercredi' || jour === 'samedi' || jour === 'dimanche') {
+    container.innerHTML = `<div class="card"><p>Jour de repos. Marchez légèrement et faites de la mobilité.</p></div>`;
+    return;
+  }
+  
+  const exercices = programme[jour];
+  const saved = loadData('exercices_' + jour, {});
+  
+  exercices.forEach((ex, i) => {
+    const div = document.createElement('div');
+    div.className = 'exercice card';
+    div.innerHTML = `
+      <input type="checkbox" ${saved[i]?.done ? 'checked' : ''} onchange="toggleExercice('${jour}', ${i}, this)">
+      <div style="flex:1">
+        <div>${ex.nom}</div>
+        <small style="color:#888">${ex.series}</small>
+      </div>
+      <input type="number" class="poids" placeholder="kg" value="${saved[i]?.poids || ''}" onchange="saveExercice('${jour}', ${i}, this)">
+    `;
+    container.appendChild(div);
+  });
+}
+
+function toggleExercice(jour, index, checkbox) {
+  const data = loadData('exercices_' + jour, {});
+  if (!data[index]) data[index] = {};
+  data[index].done = checkbox.checked;
+  saveData('exercices_' + jour, data);
+}
+
+function saveExercice(jour, index, input) {
+  const data = loadData('exercices_' + jour, {});
+  if (!data[index]) data[index] = {};
+  data[index].poids = input.value;
+  saveData('exercices_' + jour, data);
+}
+
+// ==================== REPAS ====================
+function chargerRepas() {
+  const container = document.getElementById('repas-container');
+  container.innerHTML = '';
+  const jour = new Date().getDay();
+  
+  // Afficher batch cooking le dimanche
+  document.getElementById('batch-cooking').style.display = (jour === 0) ? 'block' : 'none';
+  
+  Object.keys(repas).forEach(heure => {
+    const r = repas[heure];
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `<strong>${r.titre}</strong><ul style="margin:8px 0 0 0;padding-left:20px">` + 
+      r.items.map(i => `<li>${i}</li>`).join('') + `</ul>`;
+    container.appendChild(div);
+  });
+  
+  if (jour === 0) chargerBatchCooking();
+}
+
+function chargerBatchCooking() {
+  const container = document.getElementById('batch-list');
+  container.innerHTML = '';
+  const taches = ["Cuisson des féculents","Cuisson des protéines","Préparation des légumes","Préparation des sachets collation","Répartition dans 5 boîtes"];
+  const saved = loadData('batch', {});
+  
+  taches.forEach((t, i) => {
+    const label = document.createElement('label');
+    label.innerHTML = `<input type="checkbox" ${saved[i] ? 'checked' : ''} onchange="toggleBatch(${i}, this)"> ${t}`;
+    container.appendChild(label);
+  });
+}
+
+function toggleBatch(i, checkbox) {
+  const saved = loadData('batch', {});
+  saved[i] = checkbox.checked;
+  saveData('batch', saved);
+}
+
+// ==================== LISTE DE COURSES ====================
+function chargerCourses() {
+  const container = document.getElementById('liste-courses');
+  container.innerHTML = '';
+  const saved = loadData('courses', {});
+  
+  Object.keys(listeCourses).forEach(cat => {
+    const h = document.createElement('h4');
+    h.textContent = cat;
+    container.appendChild(h);
+    
+    listeCourses[cat].forEach(item => {
+      const label = document.createElement('label');
+      label.innerHTML = `<input type="checkbox" ${saved[item] ? 'checked' : ''} onchange="toggleCourse('${item}', this)"> ${item}`;
+      container.appendChild(label);
+    });
+  });
+}
+
+function toggleCourse(item, checkbox) {
+  const saved = loadData('courses', {});
+  saved[item] = checkbox.checked;
+  saveData('courses', saved);
+}
+
+function resetCourses() {
+  localStorage.removeItem('courses');
+  chargerCourses();
+}
+
+// ==================== SUIVI POIDS ====================
+let poidsChart;
+
+function chargerPoids() {
+  const data = loadData('poids', []);
+  const ctx = document.getElementById('poids-chart');
+  
+  if (poidsChart) poidsChart.destroy();
+  
+  poidsChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.date),
+      datasets: [{ label: 'Poids (kg)', data: data.map(d => d.poids), borderColor: '#4ade80', tension: 0.3 }]
+    },
+    options: { responsive: true, scales: { y: { beginAtZero: false } } }
+  });
+}
+
+function ajouterPoids() {
+  const val = parseFloat(document.getElementById('poids-input').value);
+  if (!val) return;
+  
+  const data = loadData('poids', []);
+  data.push({ date: new Date().toISOString().slice(0,10), poids: val });
+  saveData('poids', data);
+  document.getElementById('poids-input').value = '';
+  chargerPoids();
+}
+
+// ==================== SOMMEIL ====================
+function enregistrerSommeil() {
+  const heure = document.getElementById('heure-coucher').value;
+  if (!heure) return;
+  
+  const [h, m] = heure.split(':').map(Number);
+  const minutes = h * 60 + m;
+  const cible = 21 * 60;
+  
+  let couleur = '#4ade80', texte = 'Parfait !';
+  if (minutes > cible + 30) { couleur = '#f87171'; texte = 'Trop tard'; }
+  else if (minutes > cible) { couleur = '#fbbf24'; texte = 'Un peu tard'; }
+  
+  const indicateur = document.getElementById('sommeil-indicateur');
+  indicateur.textContent = texte;
+  indicateur.style.color = couleur;
+  
+  const historique = loadData('sommeil', []);
+  historique.push({ date: new Date().toISOString().slice(0,10), heure });
+  saveData('sommeil', historique);
+}
+
+// ==================== INITIALISATION ====================
+function init() {
+  chargerPlanning();
+  chargerProgramme();
+  chargerRepas();
+  chargerCourses();
+  chargerPoids();
+  
+  // Notifications automatiques (simples rappels)
+  if (localStorage.getItem('notif') === 'true') {
+    // Exemple : notification à 16h00
+    setTimeout(() => {
+      const now = new Date();
+      if (now.getHours() === 16 && now.getMinutes() < 5) {
+        envoyerNotification("Collation post-entraînement", "Prépare ton shaker !");
+      }
+    }, 1000);
+  }
+  
+  // Sauvegarde automatique du jour
+  const today = new Date().toDateString();
+  if (localStorage.getItem('lastDay') !== today) {
+    localStorage.setItem('lastDay', today);
+    // Reset des checks du jour si besoin
+  }
+}
+
+init();
+</script>
+</body>
+</html>
